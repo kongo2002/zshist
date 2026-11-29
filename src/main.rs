@@ -155,6 +155,7 @@ fn cmd_add(dir: String, exit: i32, ms: i64, ts: i64) {
         x: exit,
         c: cmd.to_string(),
         m,
+        n: 1,
     };
     if let Err(e) = Store::new(data_path()).append(&[entry]) {
         eprintln!("zshist: {e}");
@@ -271,6 +272,7 @@ fn import_history(source: &std::path::Path) -> io::Result<Vec<Entry>> {
             x: -1,
             c: stripped.to_string(),
             m: 0,
+            n: 1,
         };
         if cmd.ends_with('\\') {
             cur = Some(entry);
@@ -338,6 +340,7 @@ mod tests {
                 x: 0,
                 c: c.to_string(),
                 m: 0,
+                n: 1,
             },
             id: format!("id{t}"),
         }
@@ -449,6 +452,7 @@ mod tests {
                 x: 0,
                 c: "existing".to_string(),
                 m: 0,
+                n: 1,
             }])
             .unwrap();
         assert!(!store.is_empty().unwrap());

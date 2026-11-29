@@ -17,10 +17,20 @@ pub struct Entry {
     pub c: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub m: i64,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub n: u64,
 }
 
 fn is_zero(v: &i64) -> bool {
     *v == 0
+}
+
+fn one() -> u64 {
+    1
+}
+
+fn is_one(v: &u64) -> bool {
+    *v == 1
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -266,6 +276,7 @@ fn encode_entry(entry: &Entry) -> io::Result<Vec<u8>> {
     Ok(encoded)
 }
 
+// `n` is excluded so ids stay stable when counts are merged.
 fn content_hash(entry: &Entry) -> String {
     let data = format!(
         "{}\0{}\0{}\0{}\0{}",
@@ -344,6 +355,7 @@ mod tests {
             x,
             c: c.to_string(),
             m,
+            n: 1,
         }
     }
 
