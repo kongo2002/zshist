@@ -232,6 +232,30 @@ impl Store {
         Ok(rows)
     }
 
+    /// Replaces the whole history with `f(entries)`, atomically via rename.
+    pub fn rewrite(&self, f: impl FnOnce(Vec<Entry>) -> Vec<Entry>) -> io::Result<()> {
+        self.with_lock(true, || {
+            let entries = self.read_all()?.into_iter().map(|r| r.entry).collect();
+            let mut encoded = Vec::new();
+            for entry in &f(entries) {
+                encoded.extend(encode_entry(entry)?);
+            }
+            let mut tmp = self.path.clone().into_os_string();
+            tmp.push(".tmp");
+            let tmp = PathBuf::from(tmp);
+            let result = (|| {
+                let mut file = File::create(&tmp)?;
+                file.write_all(&encoded)?;
+                file.sync_all()?;
+                fs::rename(&tmp, &self.path)
+            })();
+            if result.is_err() {
+                let _ = fs::remove_file(&tmp);
+            }
+            result
+        })
+    }
+
     pub fn is_empty(&self) -> io::Result<bool> {
         Ok(self.list()?.is_empty())
     }
@@ -438,6 +462,32 @@ mod tests {
 
         let got = store.get(&id).unwrap();
         assert_eq!(got, None);
+    }
+
+    #[test]
+    fn rewrite_replaces_contents_and_keeps_ids_resolvable() {
+        let dir = TempDir::new().unwrap();
+        let store = store_in(&dir);
+        store
+            .append(&[entry(1, "/a", 0, "drop", 0), entry(2, "/a", 0, "keep", 0)])
+            .unwrap();
+        let old_id = store.list().unwrap()[1].id.clone();
+        store
+            .rewrite(|entries| {
+                entries
+                    .into_iter()
+                    .filter(|e| e.c == "keep")
+                    .map(|e| Entry { n: 7, ..e })
+                    .collect()
+            })
+            .unwrap();
+        let rows = store.list().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].entry.n, 7);
+        assert_eq!(
+            store.get(&old_id).unwrap().map(|e| e.c),
+            Some("keep".into())
+        );
     }
 
     #[test]

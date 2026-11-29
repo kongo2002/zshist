@@ -1,3 +1,4 @@
+mod compact;
 mod store;
 
 use std::io::{self, BufWriter, Read, Write};
@@ -52,6 +53,12 @@ enum Command {
     },
     /// Import a zsh EXTENDED_HISTORY file into an empty history
     Import { file: PathBuf },
+    /// Thin out repeated commands, keeping fewer copies the older they are
+    Compact {
+        /// Report what would be removed without changing the history
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn data_path() -> PathBuf {
@@ -316,6 +323,63 @@ fn cmd_import(file: PathBuf) {
     println!("imported {n} entries");
 }
 
+/// Per-command count of entries `compacted` drops from `before`, most first.
+fn removed_counts(before: &[Entry], compacted: &[Entry]) -> Vec<(usize, String)> {
+    let mut counts: std::collections::HashMap<&str, isize> = std::collections::HashMap::new();
+    for e in before {
+        *counts.entry(&e.c).or_default() += 1;
+    }
+    for e in compacted {
+        *counts.entry(&e.c).or_default() -= 1;
+    }
+    let mut out: Vec<_> = counts
+        .into_iter()
+        .filter(|&(_, n)| n > 0)
+        .map(|(c, n)| (n as usize, c.to_string()))
+        .collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    out
+}
+
+fn print_compact_report(before: &[Entry], compacted: &[Entry]) {
+    let stdout = io::stdout();
+    let mut w = BufWriter::new(stdout.lock());
+    for (n, c) in removed_counts(before, compacted) {
+        let first = c.lines().next().unwrap_or_default();
+        let _ = writeln!(w, "{n:>7}\t{first}");
+    }
+    let _ = writeln!(
+        w,
+        "would remove {} of {} entries",
+        before.len() - compacted.len(),
+        before.len()
+    );
+}
+
+fn cmd_compact(dry_run: bool) {
+    let store = Store::new(data_path());
+    let now = now_unix();
+    let result = if dry_run {
+        store.list().map(|rows| {
+            let before: Vec<Entry> = rows.into_iter().map(|r| r.entry).collect();
+            print_compact_report(&before, &compact::compact(&before, now));
+        })
+    } else {
+        let mut sizes = (0, 0);
+        store
+            .rewrite(|before| {
+                let compacted = compact::compact(&before, now);
+                sizes = (before.len(), compacted.len());
+                compacted
+            })
+            .map(|()| println!("removed {} of {} entries", sizes.0 - sizes.1, sizes.0))
+    };
+    if let Err(e) = result {
+        eprintln!("zshist: {e}");
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
     match cli.command {
@@ -325,6 +389,7 @@ fn main() {
         Command::Search { dir, limit, prefix } => cmd_search(dir, limit, prefix),
         Command::Get { id } => cmd_get(id),
         Command::Import { file } => cmd_import(file),
+        Command::Compact { dry_run } => cmd_compact(dry_run),
     }
 }
 

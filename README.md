@@ -107,6 +107,20 @@ History is stored at `$HOME/.local/share/zshist/history.jsonl`. Each line is
 a JSON object: timestamp, directory, exit code, command text, and duration
 in milliseconds.
 
+## Compacting history
+
+Frequently repeated commands can be thinned out:
+
+```sh
+zshist compact --dry-run   # show what would be removed
+zshist compact
+```
+
+Per command and directory, every entry from the last 24 hours is kept. Older
+entries are reduced to one per day (up to a week old), one per week (up to 30
+days), and one per 30 days beyond that. The surviving entry records how many
+runs it stands for.
+
 ## Development
 
 Run the same checks as CI:
