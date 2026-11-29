@@ -107,5 +107,18 @@ History is stored at `$HOME/.local/share/zshist/history.jsonl`. Each line is
 a JSON object: timestamp, directory, exit code, command text, and duration
 in milliseconds.
 
+## Development
+
+Run the same checks as CI:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
+```
+
+The zsh integration (`src/zsh_init.zsh`) is embedded into the binary at build
+time; rebuild after changing it.
+
 
 [actions]: https://github.com/kongo2002/zshist/actions/
