@@ -236,24 +236,51 @@ impl Store {
     pub fn rewrite(&self, f: impl FnOnce(Vec<Entry>) -> Vec<Entry>) -> io::Result<()> {
         self.with_lock(true, || {
             let entries = self.read_all()?.into_iter().map(|r| r.entry).collect();
-            let mut encoded = Vec::new();
-            for entry in &f(entries) {
-                encoded.extend(encode_entry(entry)?);
-            }
-            let mut tmp = self.path.clone().into_os_string();
-            tmp.push(".tmp");
-            let tmp = PathBuf::from(tmp);
-            let result = (|| {
-                let mut file = File::create(&tmp)?;
-                file.write_all(&encoded)?;
-                file.sync_all()?;
-                fs::rename(&tmp, &self.path)
-            })();
-            if result.is_err() {
-                let _ = fs::remove_file(&tmp);
-            }
-            result
+            self.replace_all(&f(entries))
         })
+    }
+
+    /// Removes the single entry with the given id; `false` if there is none.
+    pub fn delete(&self, id: &str) -> io::Result<bool> {
+        let Some((_, hash)) = parse_id(id) else {
+            return Ok(false);
+        };
+        self.with_lock(true, || {
+            let mut rows = self.read_all()?;
+            // Offsets go stale once the file is rewritten, the hash does not.
+            let Some(index) = rows
+                .iter()
+                .position(|r| r.id == id)
+                .or_else(|| rows.iter().rposition(|r| content_hash(&r.entry) == hash))
+            else {
+                return Ok(false);
+            };
+            rows.remove(index);
+            let entries: Vec<_> = rows.into_iter().map(|r| r.entry).collect();
+            self.replace_all(&entries)?;
+            Ok(true)
+        })
+    }
+
+    /// Callers must hold the exclusive lock.
+    fn replace_all(&self, entries: &[Entry]) -> io::Result<()> {
+        let mut encoded = Vec::new();
+        for entry in entries {
+            encoded.extend(encode_entry(entry)?);
+        }
+        let mut tmp = self.path.clone().into_os_string();
+        tmp.push(".tmp");
+        let tmp = PathBuf::from(tmp);
+        let result = (|| {
+            let mut file = File::create(&tmp)?;
+            file.write_all(&encoded)?;
+            file.sync_all()?;
+            fs::rename(&tmp, &self.path)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
     }
 
     pub fn is_empty(&self) -> io::Result<bool> {
@@ -462,6 +489,26 @@ mod tests {
 
         let got = store.get(&id).unwrap();
         assert_eq!(got, None);
+    }
+
+    #[test]
+    fn delete_removes_one_entry_and_accepts_stale_offsets() {
+        let dir = TempDir::new().unwrap();
+        let store = store_in(&dir);
+        let entries = [
+            entry(1, "/a", 0, "ls", 0),
+            entry(2, "/a", 0, "ls", 0),
+            entry(3, "/a", 0, "pwd", 0),
+        ];
+        store.append(&entries).unwrap();
+        let rows = store.list().unwrap();
+
+        assert!(store.delete(&rows[0].id).unwrap());
+        assert!(!store.delete(&rows[0].id).unwrap());
+        assert!(store.delete(&rows[2].id).unwrap());
+
+        let left: Vec<_> = store.list().unwrap().into_iter().map(|r| r.entry).collect();
+        assert_eq!(left, entries[1..2]);
     }
 
     #[test]

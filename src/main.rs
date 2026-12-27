@@ -51,6 +51,11 @@ enum Command {
         #[arg(long)]
         id: String,
     },
+    /// Delete the entry with the given id
+    Delete {
+        #[arg(long)]
+        id: String,
+    },
     /// Import a zsh EXTENDED_HISTORY file into an empty history
     Import { file: PathBuf },
     /// Thin out repeated commands, keeping fewer copies the older they are
@@ -238,6 +243,20 @@ fn cmd_get(id: String) {
     }
 }
 
+fn cmd_delete(id: String) {
+    match Store::new(data_path()).delete(&id) {
+        Ok(true) => {}
+        Ok(false) => {
+            eprintln!("zshist: no such entry: {id}");
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("zshist: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 /// Parses a zsh EXTENDED_HISTORY line: `: <ts>:<duration>;<command>`.
 fn parse_hist_line(line: &str) -> Option<(i64, &str)> {
     let rest = line.strip_prefix(": ")?;
@@ -388,6 +407,7 @@ fn main() {
         Command::List { dir } => cmd_list(dir),
         Command::Search { dir, limit, prefix } => cmd_search(dir, limit, prefix),
         Command::Get { id } => cmd_get(id),
+        Command::Delete { id } => cmd_delete(id),
         Command::Import { file } => cmd_import(file),
         Command::Compact { dry_run } => cmd_compact(dry_run),
     }
