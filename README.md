@@ -21,6 +21,7 @@ setup, for instance a daemon based approach would require.
 
 - Per-directory and global history (`ctrl-g` toggles between them)
 - fzf widget on `ctrl-r` with live preview of the full command
+- `ctrl-d` in the fzf widget deletes the highlighted entry from the history
 - Prefix search on `ctrl-p` / `ctrl-n` (like `up`/`down` history search, but
   cycling through matches instead of raw history order)
 - Records exit code, working directory, and execution time per command

@@ -58,9 +58,10 @@ _fhistory_select() {
 		fzf --ansi --reverse --prompt="Global> " --tiebreak=index \
 			--tabstop=1 --delimiter='\t' --with-nth=2.. \
 			--preview="zshist get --id {1}" --preview-window=$pwin \
-			--header="ctrl-g: dir/global · ctrl-/: preview" \
+			--header="ctrl-g: dir/global · ctrl-d: delete · ctrl-/: preview" \
 			--bind "tab:accept" \
 			--bind "ctrl-/:toggle-preview+execute-silent(if [ -f $qstate ]; then rm -f $qstate; else touch $qstate; fi)" \
+			--bind "ctrl-d:execute-silent(zshist delete --id {1})+reload-sync:$reload" \
 			--bind "ctrl-g:transform:$toggle" |
 		cut -f1)
 	[[ -n "$id" ]] && zshist get --id "$id"
